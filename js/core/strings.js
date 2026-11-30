@@ -1,0 +1,200 @@
+/* Todos os textos visíveis ao jogador (PT-BR). */
+(function (MMA) {
+  'use strict';
+
+  MMA.STR = {
+    title: 'MMASS',
+    subtitle: 'Luta de MMA em 3D',
+    loading: 'Carregando…',
+    bootError: 'Não foi possível iniciar o jogo. Verifique se o arquivo vendor/three.min.js existe e se o navegador suporta WebGL.',
+    webglError: 'Seu navegador ou dispositivo não suporta WebGL, necessário para o jogo.',
+    rotate: 'Gire o aparelho para jogar na horizontal',
+
+    menu: {
+      play: 'Lutar',
+      controls: 'Controles',
+      options: 'Opções',
+      fullscreen: 'Tela cheia',
+      back: 'Voltar',
+      start: 'Lutar!',
+      resume: 'Continuar',
+      quit: 'Desistir',
+      rematch: 'Revanche',
+      toMenu: 'Menu principal',
+      pause: 'Pausado',
+      chooseFighter: 'Seu lutador',
+      chooseOpponent: 'Oponente (CPU)',
+      random: 'Aleatório',
+      difficulty: 'Dificuldade',
+      roundTime: 'Duração do round',
+      minutes: function (m) { return m + ' min'; },
+      seconds: function (s) { return s + ' s'; },
+    },
+
+    difficulty: { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' },
+
+    styles: {
+      striker: 'Trocação',
+      wrestler: 'Wrestling',
+      speed: 'Velocidade',
+      bjj: 'Jiu-jitsu',
+    },
+
+    attrs: { power: 'Força', speed: 'Velocidade', grappling: 'Agarrão', cardio: 'Cardio' },
+
+    options: {
+      title: 'Opções',
+      sensitivity: 'Sensibilidade da câmera',
+      invertY: 'Inverter eixo Y',
+      volume: 'Volume',
+      mute: 'Mudo',
+      vibration: 'Vibração (touch)',
+      quality: 'Qualidade gráfica',
+      qualityAuto: 'Automática',
+      qualityLow: 'Baixa',
+      qualityHigh: 'Alta',
+    },
+
+    controls: {
+      title: 'Controles',
+      kbm: 'Teclado + mouse',
+      touch: 'Touch',
+      ground: 'Solo e finalização',
+      rows: [
+        ['Mover', 'W A S D / setas', 'Joystick (lado esquerdo)'],
+        ['Câmera', 'Mouse', 'Arrastar no lado direito'],
+        ['Jab', 'Botão esquerdo', 'Jab'],
+        ['Direto', 'Botão direito', 'Direto'],
+        ['Gancho', 'Q', 'Gancho'],
+        ['Uppercut', 'E', 'Upper'],
+        ['Chute baixo', 'F', 'Ch. baixo'],
+        ['Chute alto', 'R', 'Ch. alto'],
+        ['Guarda (segurar)', 'Shift', 'Guarda'],
+        ['Esquiva (+ direção)', 'Espaço', 'Esquiva'],
+        ['Clinch / queda / finalizar', 'G', 'Agarrar'],
+        ['Pausa', 'Esc ou P', '⏸'],
+        ['Mudo', 'M', 'Opções'],
+      ],
+      groundTips: [
+        'Por cima: socos com clique esquerdo/direito, G tenta finalização, Espaço levanta.',
+        'Por baixo: segure Shift para proteger, aperte Espaço repetidamente para escapar, G tenta finalização.',
+        'Finalização: quem ataca alterna clique esquerdo/direito; quem defende alterna Shift/Espaço. No touch, alterne os dois botões destacados.',
+        'Derrubado: aperte Espaço (ou Esquiva) repetidamente para levantar mais rápido.',
+        'Queda: aperte Guarda no momento em que o oponente avança para fazer o sprawl.',
+      ],
+    },
+
+    touchLabels: {
+      stand: { JAB: 'Jab', CROSS: 'Direto', HOOK: 'Gancho', UPPERCUT: 'Upper', LOW_KICK: 'Ch. baixo', HIGH_KICK: 'Ch. alto', BLOCK: 'Guarda', DODGE: 'Esquiva', GRAPPLE: 'Agarrar' },
+      pounce: { GRAPPLE: 'Montar' },
+      clinch: { JAB: 'Soco', CROSS: 'Soco', HOOK: 'Soco', UPPERCUT: 'Soco', LOW_KICK: 'Joelhada', HIGH_KICK: 'Joelhada', BLOCK: 'Guarda', DODGE: 'Soltar', GRAPPLE: 'Queda' },
+      groundTop: { JAB: 'Soco E', CROSS: 'Soco D', GRAPPLE: 'Finalizar', DODGE: 'Levantar' },
+      groundBottom: { BLOCK: 'Proteger', DODGE: 'Escapar', GRAPPLE: 'Finalizar' },
+      subAtk: { JAB: '◀ Torcer', CROSS: 'Torcer ▶' },
+      subDef: { BLOCK: '◀ Defender', DODGE: 'Defender ▶' },
+      down: { DODGE: 'Levantar' },
+      busy: {},
+    },
+
+    prompts: {
+      kbm: {
+        clinch: 'Cliques/Q/E: socos · F/R: joelhadas · G: queda · Espaço: soltar',
+        groundTop: 'Cliques: socos · G: finalizar · Espaço: levantar',
+        groundBottom: 'Espaço repetido: escapar · Shift: proteger · G: finalizar',
+        subAtk: 'ALTERNE clique ESQUERDO / DIREITO rápido!',
+        subDef: 'ALTERNE Shift / Espaço rápido para defender!',
+        down: 'Aperte Espaço repetidamente para levantar!',
+        pounce: 'G: montar no oponente caído!',
+      },
+      touch: {
+        clinch: 'Socos, joelhadas, Queda ou Soltar',
+        groundTop: 'Soco E/D · Finalizar · Levantar',
+        groundBottom: 'Toque ESCAPAR repetidamente · Proteger · Finalizar',
+        subAtk: 'ALTERNE ◀ Torcer / Torcer ▶ rápido!',
+        subDef: 'ALTERNE ◀ Defender / Defender ▶ rápido!',
+        down: 'Toque LEVANTAR repetidamente!',
+        pounce: 'Toque MONTAR para cair por cima!',
+      },
+      escape: 'Escape',
+      submission: 'Finalização',
+    },
+
+    hud: {
+      head: 'Cabeça',
+      body: 'Corpo',
+      legs: 'Pernas',
+      stamina: 'Fôlego',
+      round: function (n) { return 'R' + n; },
+      cpu: 'CPU',
+      you: 'VOCÊ',
+    },
+
+    announce: {
+      round: function (n) { return 'ROUND ' + n; },
+      fight: 'LUTA!',
+      finalRound: 'ROUND FINAL',
+      knockdown: 'KNOCKDOWN!',
+      ko: 'NOCAUTE!',
+      tko: 'NOCAUTE TÉCNICO!',
+      submission: 'FINALIZAÇÃO!',
+      takedown: 'QUEDA!',
+      sprawl: 'SPRAWL!',
+      counter: 'CONTRA-ATAQUE!',
+      escape: 'ESCAPOU!',
+      refStandup: 'O árbitro levanta os lutadores',
+      timeUp: 'FIM DO ROUND',
+      decision: 'DECISÃO DOS JUÍZES',
+      rest: 'Intervalo',
+      tapped: function (name) { return name + ' bateu!'; },
+    },
+
+    subs: { top: 'Americana', bottom: 'Triângulo' },
+
+    result: {
+      win: 'VITÓRIA',
+      loss: 'DERROTA',
+      draw: 'EMPATE',
+      methods: {
+        KO: 'Nocaute',
+        TKO: 'Nocaute técnico',
+        SUB: 'Finalização',
+        DEC: 'Decisão',
+        DRAW: 'Empate',
+      },
+      decisions: {
+        unanimous: 'unânime',
+        split: 'dividida',
+        majority: 'majoritária',
+      },
+      at: function (round, time) { return 'Round ' + round + ', ' + time; },
+      judge: function (i) { return 'Juiz ' + (i + 1); },
+      stats: {
+        title: 'Estatísticas',
+        strikes: 'Golpes significativos',
+        damage: 'Dano causado',
+        takedowns: 'Quedas',
+        knockdowns: 'Knockdowns',
+        control: 'Tempo de controle',
+        subs: 'Tentativas de finalização',
+      },
+    },
+
+    moves: {
+      JAB: 'Jab',
+      CROSS: 'Direto',
+      HOOK: 'Gancho',
+      UPPERCUT: 'Uppercut',
+      LOW_KICK: 'Chute baixo',
+      HIGH_KICK: 'Chute alto',
+      GRAPPLE: 'Queda',
+      GNP_L: 'Soco no solo',
+      GNP_R: 'Soco no solo',
+      KNEE: 'Joelhada',
+      CLINCH_PUNCH: 'Soco curto',
+    },
+
+    debug: {
+      hint: 'DEBUG · H: hitboxes · . : avançar frame (pausado)',
+    },
+  };
+})(window.MMA);

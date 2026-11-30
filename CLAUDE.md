@@ -48,6 +48,7 @@ Outras regras:
 index.html              # ponto de entrada; carrega todos os scripts EM ORDEM
 css/style.css           # HUD, menus, controles touch
 vendor/three.min.js     # Three.js r160 UMD (commitado no repo)
+vendor/THREE-LICENSE.txt
 js/
   core/namespace.js     # window.MMA = {} — sempre o 1º script nosso
   core/config.js        # constantes e números de balanceamento (MMA.CONFIG)
@@ -56,10 +57,10 @@ js/
   core/loop.js          # game loop de passo fixo
   core/strings.js       # todos os textos da UI em PT-BR (MMA.STR)
   input/actions.js      # enum de ações + bindings padrão
-  input/keyboardMouse.js
-  input/touch.js
   input/input.js        # agrega as fontes → InputState por passo
-  render/scene.js       # renderer, luzes, sombras, resize
+  input/keyboardMouse.js
+  input/touch.js        # joystick, zona de câmera e botões (pointer events)
+  render/scene.js       # renderer, luzes, sombras, resize, qualidade, faíscas de impacto
   render/arena.js       # octógono, grade, lona, público
   render/camera.js      # câmera em terceira pessoa
   fighter/rig.js        # boneco procedural (hierarquia de juntas)
@@ -72,13 +73,13 @@ js/
   combat/grappling.js   # clinch, queda, solo, finalização
   control/playerController.js
   control/aiController.js
-  game/match.js         # rounds, tempo, juízes, condições de vitória
+  game/match.js         # passo da luta, rounds, tempo, juízes, condições de vitória
   audio/sfx.js          # sons sintetizados
   ui/hud.js
   ui/menus.js
   ui/touchControls.js   # monta e posiciona os botões e o joystick na tela
   debug/debug.js        # overlay de debug (só com ?debug=1)
-  main.js               # bootstrap — sempre o último script
+  main.js               # bootstrap + fluxo do app (MMA.App) — sempre o último script
 ```
 
 **Ordem de carregamento:** `index.html` lista os `<script src>` na ordem de dependência
@@ -120,8 +121,14 @@ qualquer coisa.
 - Simulação em **passo fixo de 1/60 s** com acumulador (máx. 5 passos por frame para evitar
   espiral da morte). Render a cada `requestAnimationFrame`.
 - Pausa automática quando `document.hidden` ou quando o pointer lock é perdido.
-- Ordem de cada passo: `input.poll()` → controllers geram `Intent` → `fighter.update()` (FSM) →
-  colisão e separação → hitboxes → `match.update()` → câmera. O áudio e o HUD reagem a eventos.
+- Ordem de cada passo (`Match.update`): controllers geram `Intent` → `collectBuffer` →
+  hitstop (congela 2–6 frames no impacto) → sessão de agarramento (`Grappling.update`) →
+  `fighter.update()` (FSM) → separação → `fighter.animate()` (pose + IK + hurtboxes) →
+  `Combat.checkStanding` (testa os dois lados antes de resolver: trocação simultânea).
+  A câmera, o HUD e o áudio rodam no render e reagem a eventos (`MMA.events`).
+- Fluxo do app (`MMA.App`, em `main.js`): `menu` (luta-demonstração parada ao fundo) →
+  `fight` → `paused` → `result`. A partida (`MMA.Match`) tem as fases `intro` → `fight` →
+  `break` (intervalo) → … → `ended`.
 
 ### Input desacoplado do gameplay
 - O gameplay **nunca** lê eventos do DOM. As fontes (`keyboardMouse.js`, `touch.js`) escrevem num
@@ -140,22 +147,31 @@ qualquer coisa.
 
 ### Controllers
 - `PlayerController` e `AIController` têm a mesma interface:
-  `getIntent(self, opponent, dt) → Intent`. Um `Fighter` não sabe se é humano ou IA.
+  `getIntent(self, opponent, dt) → Intent`, com `move` em coordenadas de mundo.
+  Um `Fighter` não sabe se é humano ou IA.
+- O `PlayerController` usa **lock-on no eixo da luta**: W = em direção ao oponente,
+  S = afastar, A/D = circular (direita do lutador). Com a câmera atrás em diagonal, isso
+  coincide com "para dentro da tela" e esquerda/direita da tela.
 - A IA só "vê" estado observável (estado e fase do golpe do oponente, distância, vida, stamina),
   com **atraso de reação**. Nunca lê o input bruto do jogador.
 
 ### Máquina de estados do lutador
 Estados: `IDLE, MOVE, ATTACK, BLOCK, DODGE, HITSTUN, BLOCKSTUN, STAGGER, KNOCKDOWN, GETUP,
-CLINCH, TAKEDOWN, SPRAWL, GROUND_TOP, GROUND_BOTTOM, SUB_ATTACK, SUB_DEFEND, KO`.
-- Transição só via `fighter.setState(name, data)`, que chama `exit()` e `enter()`. Nunca altere
-  `fighter.state` diretamente.
+CLINCH, TAKEDOWN, SPRAWL, GROUND_TOP, GROUND_BOTTOM, SUB_ATTACK, SUB_DEFEND, KO, VICTORY,
+DEFEATED`.
+- Transição só via `fighter.setState(name, data)`, que também escolhe o clipe de animação.
+  Nunca altere `fighter.state` diretamente (a única exceção é `startAttack`, que reinicia o
+  estado `ATTACK` para permitir cancelamentos).
 - `ATTACK` tem as fases `startup → active → recovery`, conduzidas pela frame data de `moves.js`.
+- Clinch, queda, solo e finalização envolvem os dois lutadores ao mesmo tempo: quem conduz é
+  a **sessão** em `match.session` (`combat/grappling.js`). Nesses estados o `Fighter` não se
+  move sozinho; golpes dentro da sessão usam `fighter.action` (não `fighter.attack`).
 
 ## 6. Câmera em terceira pessoa (`render/camera.js`)
 
-- Fica atrás e levemente acima do ombro do jogador (offset padrão ≈ 2,6 m atrás, 1,7 m de
-  altura, 0,5 m para o lado), mirando um ponto entre o jogador e o oponente (peso ~0,6 para o
-  oponente), de modo que **os dois lutadores fiquem sempre enquadrados**.
+- Fica atrás do jogador em **diagonal** (`BASE_YAW` = 45° em relação ao eixo da luta; 2,9 m de
+  distância, 1,9 m de altura), mirando o ponto médio entre os dois. Exatamente atrás, o jogador
+  tampava o oponente; na diagonal **os dois lutadores ficam sempre enquadrados**.
 - Segue com suavização exponencial (amortecimento independente do frame rate:
   `1 - Math.exp(-k * dt)`).
 - Mouse ou arrasto no touch aplicam um offset de órbita: yaw limitado a ±70° e pitch entre −10° e
@@ -163,9 +179,10 @@ CLINCH, TAKEDOWN, SPRAWL, GROUND_TOP, GROUND_BOTTOM, SUB_ATTACK, SUB_DEFEND, KO`
 - A câmera fica sempre dentro do octógono (raio menos 0,3 m). A grade é semitransparente para
   nunca esconder a luta.
 - Em knockdown e KO há um leve zoom e um tremor de câmera (`shake`, com intensidade decaindo).
-- O lutador sempre encara o oponente quando está em pé (lock-on automático). O movimento é
-  relativo à câmera, projetado no plano horizontal; como a câmera fica atrás do jogador mirando o
-  oponente, **W ≈ avançar, S ≈ recuar, A/D ≈ circular**.
+- Quando a luta vai para o chão (ou alguém está caído), a câmera se aproxima do centro da ação
+  e mira mais baixo (`GROUND_*`).
+- O lutador sempre encara o oponente quando está em pé (lock-on automático) e o movimento é
+  relativo ao eixo da luta (ver §5): **W = avançar, S = recuar, A/D = circular**.
 
 ## 7. Controles
 
@@ -213,8 +230,10 @@ Os bindings são dados (tabela em `input/actions.js`), não código espalhado. U
 - **Joystick dinâmico**: aparece onde o polegar toca nos 40% esquerdos da tela. Raio máximo de
   60 px e zona morta de 15%.
 - **Câmera**: arrastar numa área vazia da metade direita (fora dos botões).
-- **Botões**: alvo mínimo de 56×56 px (Guarda maior, pois é segurado), com `env(safe-area-inset-*)`
-  respeitado. No solo os rótulos mudam conforme o contexto (ver §8).
+- **Botões**: alvo mínimo de 58×58 px (`--btn: clamp(58px, 15vmin, 80px)`; Guarda maior, pois
+  é segurado), com `env(safe-area-inset-*)` respeitado. Os rótulos mudam conforme o contexto
+  (`Match.playerContext()`: stand, pounce, clinch, groundTop, groundBottom, subAtk, subDef, down)
+  e os botões relevantes piscam (ex.: os dois a alternar na finalização).
 - Use **Pointer Events** com `pointerId` para multitoque real (andar, defender e golpear ao mesmo
   tempo). Use `setPointerCapture` no joystick.
 - CSS: `touch-action: none`, `user-select: none`, `-webkit-touch-callout: none` e
@@ -230,19 +249,28 @@ Os bindings são dados (tabela em `input/actions.js`), não código espalhado. U
 
 ## 8. Combate
 
-Valores iniciais. Ajuste em `config.js`/`moves.js`, nunca na lógica.
+Valores atuais, já balanceados com o teste de simulação (§14). Ajuste em `config.js`/`moves.js`,
+nunca na lógica.
 
 ### Golpes (frame data a 60 Hz)
 
 | Golpe | Startup | Ativo | Recup. | Dano | Stamina | Alcance (m) | Alvo |
 |---|---|---|---|---|---|---|---|
-| Jab | 6 | 3 | 10 | 3 | 3 | 1,00 | cabeça |
-| Direto | 9 | 3 | 14 | 6 | 5 | 1,10 | cabeça |
-| Gancho | 11 | 3 | 16 | 8 | 7 | 0,80 | cabeça |
-| Uppercut | 12 | 3 | 18 | 9 | 8 | 0,70 | cabeça |
-| Chute baixo | 12 | 4 | 16 | 5 | 6 | 1,30 | pernas |
-| Chute alto | 20 | 4 | 24 | 14 | 12 | 1,40 | cabeça |
+| Jab | 6 | 3 | 10 | 2 | 3 | 1,20 | cabeça |
+| Direto | 9 | 3 | 14 | 4 | 5 | 1,20 | cabeça |
+| Gancho | 11 | 3 | 16 | 6 | 7 | 0,90 | cabeça |
+| Uppercut | 12 | 3 | 18 | 7 | 8 | 0,85 | cabeça |
+| Chute baixo | 12 | 4 | 16 | 4 | 6 | 1,15 | pernas |
+| Chute alto | 20 | 4 | 24 | 10 | 12 | 1,30 | cabeça |
 | Agarrar | 14 | 6 | 26 | — | 15 | 0,90 | queda |
+| Soco no solo E / D | 8 / 11 | 3 | 12 / 14 | 3 / 4 | 4 / 5 | — | cabeça |
+| Joelhada (clinch) | 10 | 3 | 14 | 4 | 6 | — | corpo |
+| Soco curto (clinch) | 8 | 3 | 12 | 3 | 4 | — | cabeça |
+
+- **Alcance** é a distância centro a centro em que a hitbox realmente conecta (medida pelo
+  teste do §14) e é o que a IA usa para decidir. Mudou pose, `lunge` ou hitbox? Meça de novo.
+- Golpes de clinch e de solo não usam hitbox: acertam no frame de contato e só checam a defesa.
+- **Hitstop:** 4 frames no acerto, 6 no contra-ataque e 2 no bloqueio.
 
 - O keyframe de **contato** da animação tem que coincidir com o primeiro frame ativo. Se mudar um,
   mude o outro.
@@ -254,14 +282,19 @@ Valores iniciais. Ajuste em `config.js`/`moves.js`, nunca na lógica.
 ### Vida, stamina e dano
 - Três áreas de dano: **cabeça**, **corpo** e **pernas**, com 100 pontos cada.
   - Cabeça a 0 → **KO**.
-  - Dano no corpo reduz a regeneração de stamina.
+  - Dano no corpo reduz a regeneração de stamina. Corpo ou pernas a 0 dão chance de knockdown.
   - Dano nas pernas reduz a velocidade de movimento (até −40%).
+- **Recuperação:** parte do dano é permanente (cabeça 50%, corpo 60%, pernas 100%) e baixa o
+  "teto" da barra (faixa listrada no HUD). O resto volta a 2,5 pontos/s depois de 2 s sem
+  apanhar. Sem isso, as lutas acabavam em ~30 s.
 - **Stamina** de 0 a 100. Regenera 12/s parado, 6/s andando e 0 atacando. Abaixo de 25: startup
   +30%, dano ×0,7 e quedas mais fáceis de defender.
 - **Guarda:** bloqueia 80% do dano de socos e chute alto vindos da frente e 40% do chute baixo.
   Quem defende gasta 50% do custo de stamina do golpe recebido.
 - **Contra-ataque:** acertar durante o startup ou a recuperação do oponente dá dano ×1,5. Se a
-  cabeça estiver abaixo de 30%, há chance de **knockdown**.
+  cabeça estiver abaixo de 30%, há chance de **knockdown** (35%, +15% se o golpe tiver dano ≥ 7;
+  o chute alto também derruba sem ser contra-ataque). Contra-ataque com dano ≥ 7 sem
+  knockdown deixa o oponente **atordoado**.
 - **Esquiva:** 20 frames, com invulnerabilidade do frame 3 ao 12, custa 8 de stamina. A direção do
   joystick ou de WASD define slip lateral ou recuo.
 
@@ -271,21 +304,26 @@ Valores iniciais. Ajuste em `config.js`/`moves.js`, nunca na lógica.
   de 10 frames faz **sprawl** e anula a queda.
 - Queda bem-sucedida → `GROUND_TOP` / `GROUND_BOTTOM`. Ações contextuais:
 
-| Ação | Por cima | Por baixo |
+| Ação | Por cima (montada) | Por baixo |
 |---|---|---|
-| JAB / CROSS | ground and pound (dano ×0,6) | — |
-| BLOCK | — | proteger (reduz dano) |
-| DODGE (apertar repetido) | — | enche a barra de escape → levantar |
-| GRAPPLE | tentar finalização | raspagem / finalização da guarda |
+| JAB / CROSS | ground and pound (ver tabela) | — |
+| BLOCK | — | proteger (dano −60%) |
+| DODGE | levantar e se afastar | apertar repetido enche a barra de escape |
+| GRAPPLE | finalização (Americana) | finalização (Triângulo) |
+
+- Escape: +5 por toque (× agarrão × fôlego), perde 12/s e cada soco limpo de quem está por cima
+  tira 8. Em 100 os dois levantam. Sem golpe por 8 s, o árbitro levanta os lutadores.
 
 - **Finalização:** minigame de alternância. Quem ataca alterna JAB/CROSS, quem defende alterna
-  BLOCK/DODGE. No touch são dois botões, também alternados. A barra é influenciada pela stamina:
-  em 100 → finalização (o oponente bate), em 0 → escape. A IA aperta em ritmo definido pela
-  dificuldade.
+  BLOCK/DODGE. No touch são dois botões, também alternados. Começa em 35 (por cima) ou 30
+  (por baixo); cada toque alternado vale +4 para quem ataca e −4,5 para quem defende (repetir o
+  mesmo botão vale 25%), ponderado por fôlego e agarrão, e a barra cai 4/s a favor de quem
+  defende. Em 100 → finalização (o oponente bate); em 0 ou após 8 s → escape e os dois levantam.
+  A IA aperta em ritmo definido pela dificuldade.
 
 ### Partida (`game/match.js`)
-- 3 rounds de **2 min** (configurável) com 5 s de intervalo. No intervalo a stamina volta a 100 e
-  20% do dano de cada área é recuperado.
+- 3 rounds de **2 min** (1/2/3 min no menu) com 5 s de intervalo. No intervalo a stamina volta a
+  100, o dano superficial some e 20% do dano permanente é recuperado.
 - Vitórias:
   - **KO**;
   - **TKO**: 5 golpes sem resposta em 4 s no solo com a cabeça abaixo de 20%;
@@ -295,14 +333,19 @@ Valores iniciais. Ajuste em `config.js`/`moves.js`, nunca na lógica.
     ou empate.
 
 ### IA (`control/aiController.js`)
-- Decisão por utilidade, avaliada a cada intervalo de reação: gerencia distância (cada golpe tem
-  uma faixa ideal), stamina, pune golpes que erram e varia padrões para não ficar previsível.
+- Decisão por utilidade a cada intervalo de decisão: gerencia distância (usa o `range` de cada
+  golpe), stamina, pune golpes que erram, faz combos e varia padrões para não ficar previsível.
+- Defesa por **reação** (vê o golpe começar com o atraso da dificuldade; o jab de 100 ms é mais
+  rápido que qualquer reação) e por **antecipação** (sobe a guarda na distância de troca).
+  Lê tentativas de queda um pouco mais rápido (60% do atraso) para poder fazer sprawl.
 
-| Dificuldade | Reação | Chance de defender | Agressividade |
-|---|---|---|---|
-| Fácil | 450 ms | 30% | baixa |
-| Médio | 300 ms | 55% | média |
-| Difícil | 180 ms | 75% | alta, pune erros |
+| Dificuldade | Reação | Defender (reação) | Guarda antecipada | Decisão | Agressividade |
+|---|---|---|---|---|---|
+| Fácil | 450 ms | 30% | 25% | 700 ms | baixa |
+| Médio | 300 ms | 55% | 42% | 520 ms | média |
+| Difícil | 180 ms | 75% | 55% | 380 ms | alta, pune erros |
+
+- Resultado típico em IA × IA (rounds de 2 min): KO no R2–R3, algumas finalizações e decisões.
 
 ## 9. Lutadores e animação (sem assets externos)
 
@@ -384,7 +427,9 @@ Com `?debug=1`: `H` alterna as hitboxes e `.` avança 1 frame enquanto o jogo es
 ## 14. Como verificar uma mudança
 
 1. **Sintaxe:** `for f in $(find js -name '*.js'); do node --check "$f" || break; done`
-   (`node --check` só verifica o primeiro arquivo que recebe, por isso o loop).
+   (`node --check` só verifica o primeiro arquivo que recebe, por isso o loop). Confira também
+   se todo `.js` aparece no `index.html`:
+   `for f in $(find js -name '*.js'); do grep -q "$f" index.html || echo "FALTA $f"; done`.
 2. **Abrir de verdade via `file://`:** é obrigatório testar assim, não com um servidor local, que
    mascara os problemas da §1. No ambiente em nuvem, use o Playwright já instalado. O WebGL no
    headless precisa do SwiftShader:
@@ -411,8 +456,21 @@ Com `?debug=1`: `H` alterna as hitboxes e `.` avança 1 frame enquanto o jogo es
 3. **Zero erros no console** (o warning de depreciação do Three r160 é aceitável). Olhe os
    screenshots: os dois lutadores enquadrados e o HUD visível. No touch, os botões não podem se
    sobrepor e precisam respeitar a área segura.
-4. Ao mexer em input, teste os **dois** esquemas. Ao mexer em balanceamento, rode lutas com
-   `?ai=off` e `?seed` fixa.
+4. Ao mexer em input, teste os **dois** esquemas. No headless, `page.touchscreen.tap` gera
+   pointer events de touch reais; para o joystick, despache `PointerEvent` sintéticos
+   (`pointerType: 'touch'`) na `.tz-left`.
+5. **Balanceamento: simulação acelerada IA × IA.** Com o jogo aberto (`?autostart=1&seed=N`),
+   pare o loop e chame o passo direto, sem render:
+   ```js
+   // dentro de page.evaluate
+   const A = MMA.App; A.loop.simulating = false; A.state = 'paused';
+   const m = A.match; m.f1.controller = new MMA.AIController('hard');
+   while (m.phase !== 'ended') m.update(MMA.CONFIG.DT);
+   // m.result → { method: 'KO'|'TKO'|'SUB'|'DEC'|'DRAW', round, time, ... }
+   ```
+   Rode ~12 lutas com seeds e dificuldades diferentes e veja a distribuição de resultados.
+   Para medir o alcance de um golpe: `m.f1.reset(0,-D/2,0); m.f2.reset(0,D/2,Math.PI);
+   m.f1.startAttack('JAB')`, avance ~80 passos e veja `m.f1.attack.hasHit` para vários `D`.
 
 ## 15. Checklist antes de concluir
 
